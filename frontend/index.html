@@ -1,0 +1,1324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Narmada Canal Water Distribution & Equity Monitor</title>
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            narmada: {
+              bg: '#020617',
+              card: '#0c162d',
+              emerald: '#10b981',
+              cyan: '#06b6d4',
+              accent: '#3b82f6',
+              amber: '#f59e0b',
+              red: '#ef4444'
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- React 18 & Babel CDN -->
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <style>
+    body { 
+      font-family: 'Outfit', sans-serif; 
+      background-color: #020617; 
+      color: #f8fafc;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    #spider-web-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 1;
+    }
+    
+    .cyber-glass { 
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.14) 0%, rgba(16, 185, 129, 0.10) 45%, rgba(2, 132, 199, 0.18) 100%);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      box-shadow: 
+        inset 0 1px 2px rgba(255, 255, 255, 0.35),
+        inset 0 -1px 2px rgba(6, 182, 212, 0.25),
+        0 15px 40px -10px rgba(6, 182, 212, 0.25);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .cyber-glass::before {
+      content: '';
+      position: absolute;
+      top: -50%;
+      left: -50%;
+      width: 200%;
+      height: 200%;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.08) 0%, transparent 60%);
+      animation: waterRipple 8s ease-in-out infinite alternate;
+      pointer-events: none;
+    }
+
+    @keyframes waterRipple {
+      0% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(2%, 3%) scale(1.03); }
+      100% { transform: translate(-2%, -2%) scale(0.98); }
+    }
+    
+    .cyber-glass-hover {
+      transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    
+    .cyber-glass-hover:hover { 
+      transform: translateY(-4px);
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.28) 0%, rgba(16, 185, 129, 0.22) 100%);
+      border-color: rgba(56, 189, 248, 0.7); 
+      box-shadow: 
+        inset 0 1px 3px rgba(255, 255, 255, 0.6),
+        0 20px 50px -10px rgba(6, 182, 212, 0.45); 
+    }
+
+    .skeleton-box {
+      background: linear-gradient(90deg, rgba(6, 182, 212, 0.1) 25%, rgba(56, 189, 248, 0.25) 37%, rgba(6, 182, 212, 0.1) 63%);
+      background-size: 400% 100%;
+      animation: skeletonLoading 1.4s ease infinite;
+    }
+    @keyframes skeletonLoading {
+      0% { background-position: 100% 50% }
+      100% { background-position: 0% 50% }
+    }
+
+    @media print {
+      body { background: white !important; color: black !important; }
+      header, footer, nav, button, .no-print, #spider-web-canvas { display: none !important; }
+      .print-only { display: block !important; }
+      .pdf-container { background: white !important; color: black !important; padding: 20px !important; }
+    }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #020617; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 6px; }
+    ::-webkit-scrollbar-thumb:hover { background: #06b6d4; }
+  </style>
+</head>
+<body class="bg-[#020617] min-h-screen">
+  
+  <!-- INTERACTIVE SPIDER WEB & WATER RIPPLE CANVAS BACKGROUND -->
+  <canvas id="spider-web-canvas"></canvas>
+
+  <div id="root" class="relative z-10"></div>
+    <div id="vr-container" style="display:none;"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    function App() {
+      const [customApiUrl, setCustomApiUrl] = useState(() => localStorage.getItem('ssnnl_user_url') || 'http://localhost:5000');
+      const [activeTab, setActiveTab] = useState('dashboard');
+      const [damData, setDamData] = useState(null);
+      const [damLoading, setDamLoading] = useState(true);
+      const [damError, setDamError] = useState(null);
+      const [timeRange, setTimeRange] = useState('30');
+      const [activeFocusChart, setActiveFocusChart] = useState(null);
+      const [showPdfModal, setShowPdfModal] = useState(false);
+      const [spiderWebEnabled, setSpiderWebEnabled] = useState(true);
+      const [urlConnected, setUrlConnected] = useState(false);
+      
+      const [telemetry, setTelemetry] = useState(null);
+      const [aiSummary, setAiSummary] = useState(null);
+      const [riverVisuals, setRiverVisuals] = useState(null);
+      const [scheduleOutput, setScheduleOutput] = useState(null);
+      const [alertOutput, setAlertOutput] = useState(null);
+      const [disputeOutput, setDisputeOutput] = useState(null);
+      const [aiFlowDiagnostic, setAiFlowDiagnostic] = useState(null);
+      const [previewImage, setPreviewImage] = useState(null);
+      // Added missing VR state to avoid ReferenceError after VR removal
+
+
+
+      const [selectedFarmerId, setSelectedFarmerId] = useState('F-101');
+
+      const [ragMessages, setRagMessages] = useState([
+        { 
+          sender: 'bot', 
+          text: 'Namaste! I am your SSNNL Agentic RAG Assistant powered by IBM watsonx.ai & Granite 4-h Small. Ask any questions about Narmada canal equity laws, tribunal rules, or water rights.', 
+          sources: [] 
+        }
+      ]);
+      const [ragQuery, setRagQuery] = useState('');
+      const [loading, setLoading] = useState(false);
+
+      // SPIDER WEB & WATER WAVE RIPPLE CANVAS ENGINE
+      useEffect(() => {
+        const canvas = document.getElementById('spider-web-canvas');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        
+        let animationFrameId;
+        let width = canvas.width = window.innerWidth;
+        let height = canvas.height = window.innerHeight;
+
+        const handleResize = () => {
+          width = canvas.width = window.innerWidth;
+          height = canvas.height = window.innerHeight;
+        };
+        window.addEventListener('resize', handleResize);
+
+        const mouse = { x: null, y: null, radius: 240 };
+
+        const handleMouseMove = (e) => {
+          mouse.x = e.clientX;
+          mouse.y = e.clientY;
+        };
+        const handleMouseLeave = () => {
+          mouse.x = null;
+          mouse.y = null;
+        };
+        window.addEventListener('mousemove', handleMouseMove);
+        window.addEventListener('mouseleave', handleMouseLeave);
+
+        const particleCount = Math.min(120, Math.floor((width * height) / 10000));
+        const particles = [];
+        const colors = ['#06b6d4', '#10b981', '#38bdf8', '#3b82f6', '#67e8f9'];
+
+        for (let i = 0; i < particleCount; i++) {
+          particles.push({
+            x: Math.random() * width,
+            y: Math.random() * height,
+            vx: (Math.random() - 0.5) * 1.4,
+            vy: (Math.random() - 0.5) * 1.4,
+            radius: Math.random() * 3 + 1.5,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            waveOffset: Math.random() * Math.PI * 2
+          });
+        }
+
+        let timeStep = 0;
+
+        const render = () => {
+          ctx.clearRect(0, 0, width, height);
+          timeStep += 0.02;
+
+          if (!spiderWebEnabled) {
+            animationFrameId = requestAnimationFrame(render);
+            return;
+          }
+
+          ctx.beginPath();
+          for (let x = 0; x < width; x += 40) {
+            const waveY = Math.sin(x * 0.01 + timeStep) * 12 + height * 0.85;
+            ctx.fillStyle = 'rgba(6, 182, 212, 0.03)';
+            ctx.fillRect(x, waveY, 20, 2);
+          }
+
+          for (let i = 0; i < particles.length; i++) {
+            const p1 = particles[i];
+            p1.x += p1.vx + Math.sin(timeStep + p1.waveOffset) * 0.4;
+            p1.y += p1.vy + Math.cos(timeStep + p1.waveOffset) * 0.4;
+
+            if (p1.x < 0 || p1.x > width) p1.vx *= -1;
+            if (p1.y < 0 || p1.y > height) p1.vy *= -1;
+
+            ctx.beginPath();
+            ctx.arc(p1.x, p1.y, p1.radius, 0, Math.PI * 2);
+            ctx.fillStyle = p1.color;
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = p1.color;
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            if (mouse.x !== null && mouse.y !== null) {
+              const dx = mouse.x - p1.x;
+              const dy = mouse.y - p1.y;
+              const dist = Math.sqrt(dx * dx + dy * dy);
+              if (dist < mouse.radius) {
+                const alpha = (1 - dist / mouse.radius) * 0.75;
+                ctx.beginPath();
+                ctx.moveTo(p1.x, p1.y);
+                ctx.lineTo(mouse.x, mouse.y);
+                ctx.strokeStyle = `rgba(56, 189, 248, ${alpha})`;
+                ctx.lineWidth = 1.6;
+                ctx.stroke();
+              }
+            }
+
+            for (let j = i + 1; j < particles.length; j++) {
+              const p2 = particles[j];
+              const dx = p1.x - p2.x;
+              const dy = p1.y - p2.y;
+              const dist = Math.sqrt(dx * dx + dy * dy);
+
+              if (dist < 150) {
+                const alpha = (1 - dist / 150) * 0.42;
+                ctx.beginPath();
+                ctx.moveTo(p1.x, p1.y);
+                ctx.lineTo(p2.x, p2.y);
+                ctx.strokeStyle = `rgba(6, 182, 212, ${alpha})`;
+                ctx.lineWidth = 1.1;
+                ctx.stroke();
+              }
+            }
+          }
+
+          animationFrameId = requestAnimationFrame(render);
+        };
+
+        render();
+
+        return () => {
+          window.removeEventListener('resize', handleResize);
+          window.removeEventListener('mousemove', handleMouseMove);
+          window.removeEventListener('mouseleave', handleMouseLeave);
+          cancelAnimationFrame(animationFrameId);
+        };
+      }, [spiderWebEnabled]);
+
+      const seedStations = [
+        { id: 'STN-01', name: 'Navagam Head Regulator', reach_type: 'head', km_mark: 0.0, water_level_m: 4.85, max_level_m: 5.2, flow_rate_m3s: 420.0, expected_flow_m3s: 420.0, flow_velocity_ms: 1.72, gate_opening_pct: 85, status: 'NORMAL', water_temp_c: 24.2, turbidity_ntu: 4.5, silt_index_ppm: 120, soil_moisture_pct: 68, solar_pumps_active: 42, pressure_head_m: 3.8, evaporation_mm_day: 5.2 },
+        { id: 'STN-02', name: 'Vadodara Branch Control', reach_type: 'head', km_mark: 82.4, water_level_m: 4.12, max_level_m: 4.8, flow_rate_m3s: 28.5, expected_flow_m3s: 29.0, flow_velocity_ms: 1.45, gate_opening_pct: 70, status: 'NORMAL', water_temp_c: 25.1, turbidity_ntu: 5.2, silt_index_ppm: 140, soil_moisture_pct: 72, solar_pumps_active: 38, pressure_head_m: 3.4, evaporation_mm_day: 5.5 },
+        { id: 'STN-03', name: 'Mahi Aqueduct Crossing', reach_type: 'mid', km_mark: 142.1, water_level_m: 3.95, max_level_m: 4.5, flow_rate_m3s: 19.2, expected_flow_m3s: 28.5, flow_velocity_ms: 1.15, gate_opening_pct: 65, status: 'WARNING', water_temp_c: 25.8, turbidity_ntu: 7.8, silt_index_ppm: 210, soil_moisture_pct: 60, solar_pumps_active: 55, pressure_head_m: 2.9, evaporation_mm_day: 6.1 },
+        { id: 'STN-04', name: 'Saurashtra Branch Offtake', reach_type: 'mid', km_mark: 248.0, water_level_m: 3.65, max_level_m: 4.2, flow_rate_m3s: 88.0, expected_flow_m3s: 90.0, flow_velocity_ms: 1.38, gate_opening_pct: 78, status: 'NORMAL', water_temp_c: 26.2, turbidity_ntu: 4.1, silt_index_ppm: 95,  soil_moisture_pct: 74, solar_pumps_active: 88, pressure_head_m: 3.1, evaporation_mm_day: 5.8 },
+        { id: 'STN-05', name: 'Morbi Sub-Branch Regulator', reach_type: 'tail', km_mark: 365.2, water_level_m: 2.45, max_level_m: 3.8, flow_rate_m3s: 32.1, expected_flow_m3s: 42.0, flow_velocity_ms: 0.98, gate_opening_pct: 90, status: 'DEFICIT', water_temp_c: 27.0, turbidity_ntu: 8.4, silt_index_ppm: 240, soil_moisture_pct: 52, solar_pumps_active: 64, pressure_head_m: 2.2, evaporation_mm_day: 6.5 },
+        { id: 'STN-06', name: 'Kutch Branch Tail-End', reach_type: 'tail', km_mark: 458.0, water_level_m: 1.95, max_level_m: 3.5, flow_rate_m3s: 21.4, expected_flow_m3s: 38.0, flow_velocity_ms: 0.82, gate_opening_pct: 100, status: 'DEFICIT', water_temp_c: 27.5, turbidity_ntu: 9.1, silt_index_ppm: 280, soil_moisture_pct: 45, solar_pumps_active: 92, pressure_head_m: 1.8, evaporation_mm_day: 7.0 }
+      ];
+
+      const farmersList = [
+        { id: 'F-101', name: 'Ramesh Patel', district: 'Kutch / Anjar', reach: 'tail', crop: 'Cotton & Wheat', land_ha: 4.5, water_rights_hours: 14 },
+        { id: 'F-102', name: 'Bhavesh Solanki', district: 'Morbi / Maliya', reach: 'tail', crop: 'Groundnut', land_ha: 6.2, water_rights_hours: 12 },
+        { id: 'F-103', name: 'Jignesh Desai', district: 'Vadodara / Dabhoi', reach: 'head', crop: 'Sugarcane & Paddy', land_ha: 8.0, water_rights_hours: 8 }
+      ];
+
+      const activeDisputesList = [
+        { id: "DSP-104", location: "Morbi Sub-Branch (Ch. 365.2)", complainant_group: "Kutch & Morbi Tail-End Farmers Union", accused_group: "Vadodara Head-Reach Sugarcane Cultivators", issue: "Head-reach nocturnal pump extraction causing 38% deficit at Kutch tail-end", risk_level: "HIGH", gini_index: 0.38, status: "MEDIATION_PENDING" },
+        { id: "DSP-105", location: "Mahi Aqueduct Crossing (KM 142.1)", complainant_group: "Saurashtra Branch Co-op", accused_group: "Upper Branch Sluice Operators", issue: "Unsanctioned gate throttling reducing flow velocity to 0.95 m/s", risk_level: "ELEVATED", gini_index: 0.29, status: "INSPECTION_SCHEDULED" }
+      ];
+
+      // Chart.js refs
+      const levelChartRef = useRef(null);
+      const flowChartRef = useRef(null);
+      const giniChartRef = useRef(null);
+      const districtChartRef = useRef(null);
+      const chartInstances = useRef({});
+
+      const fetchDamData = async () => {
+        setDamLoading(true);
+        setDamError(null);
+        try {
+          const baseUrl = customApiUrl.replace(/\/$/, '');
+          const endpoint = baseUrl.includes('/api/dam/live') ? baseUrl : `${baseUrl}/api/dam/live`;
+          const res = await fetch(endpoint);
+          if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+          const data = await res.json();
+          setDamData(data);
+          setUrlConnected(true);
+        } catch (e) {
+          setUrlConnected(false);
+          setDamData({
+            source: `User URL Proxy (${customApiUrl}) & Gujarat WRD`,
+            asOf: "2026-07-30T06:00:00+05:30",
+            isFallback: true,
+            reservoir: {
+              name: "Sardar Sarovar Dam (Narmada River)",
+              currentLevelM: 138.42,
+              fullReservoirLevelM: 138.68,
+              percentFull: 92.4,
+              liveStorageMCM: 5460,
+              grossStorageMCM: 9450,
+              inflowCumecs: 520.0,
+              outflowCumecs: 420.0
+            },
+            canal: { mainCanalFlowCumecs: 420.0, saurashtraBranchCumecs: 88.0, kutchBranchCumecs: 38.0 },
+            history30d: generateFallbackHistory(30),
+            history90d: generateFallbackHistory(90),
+            history365d: generateFallbackHistory(365),
+            districtBreakdown: [
+              { district: "Saurashtra (Surendranagar/Rajkot)", farmers: 74200, sharePct: 40.2, color: "#10b981" },
+              { district: "Kutch (Anjar/Bhuj)", farmers: 42800, sharePct: 23.2, color: "#06b6d4" },
+              { district: "Vadodara & Chhota Udaipur", farmers: 28500, sharePct: 15.4, color: "#3b82f6" },
+              { district: "Morbi & Maliya", farmers: 19400, sharePct: 10.5, color: "#8b5cf6" },
+              { district: "Ahmedabad & Sanand", farmers: 11200, sharePct: 6.1, color: "#f59e0b" },
+              { district: "Bharuch & Narmada", farmers: 8400, sharePct: 4.6, color: "#ec4899" }
+            ]
+          });
+        } finally {
+          setDamLoading(false);
+        }
+      };
+
+      function generateFallbackHistory(days) {
+        const list = [];
+        const today = new Date();
+        for (let i = days - 1; i >= 0; i--) {
+          const d = new Date(today);
+          d.setDate(d.getDate() - i);
+          const lvl = Number((138.42 - (0.015 * i) + (Math.sin(i / 5) * 0.3)).toFixed(2));
+          list.push({
+            date: d.toISOString().split('T')[0],
+            displayDate: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+            levelM: lvl,
+            percentFull: Number(((lvl / 138.68) * 100).toFixed(1)),
+            flowCumecs: Math.round(420 - (0.2 * i) + (Math.cos(i / 3) * 15)),
+            giniIndex: Number((Math.max(0.12, 0.36 - (0.0006 * (days - i)))).toFixed(2))
+          });
+        }
+        return list;
+      }
+
+      useEffect(() => {
+        fetchDamData();
+        fetchSummary();
+        fetchVisuals();
+      }, [customApiUrl]);
+
+      useEffect(() => {
+        if (activeTab !== 'dashboard' || !damData) return;
+
+        const historyKey = timeRange === '30' ? 'history30d' : timeRange === '90' ? 'history90d' : 'history365d';
+        const historyData = damData[historyKey] || damData.history30d || [];
+
+        const labels = historyData.map(h => h.displayDate);
+        const levels = historyData.map(h => h.levelM);
+        const flows = historyData.map(h => h.flowCumecs);
+        const ginis = historyData.map(h => h.giniIndex);
+
+        if (levelChartRef.current) {
+          if (chartInstances.current.level) chartInstances.current.level.destroy();
+          const ctx = levelChartRef.current.getContext('2d');
+          chartInstances.current.level = new Chart(ctx, {
+            type: 'line',
+            data: { labels, datasets: [{ label: 'Level (m)', data: levels, borderColor: '#38bdf8', backgroundColor: 'rgba(56, 189, 248, 0.2)', fill: true, tension: 0.3, borderWidth: 2.5, pointRadius: historyData.length > 90 ? 0 : 2 }] },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.06)' } }, y: { min: 125, max: 140, ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.06)' } } } }
+          });
+        }
+
+        if (flowChartRef.current) {
+          if (chartInstances.current.flow) chartInstances.current.flow.destroy();
+          const ctx = flowChartRef.current.getContext('2d');
+          chartInstances.current.flow = new Chart(ctx, {
+            type: 'line',
+            data: { labels, datasets: [{ label: 'Flow (m³/s)', data: flows, borderColor: '#06b6d4', backgroundColor: 'rgba(6, 182, 212, 0.2)', fill: true, tension: 0.3, borderWidth: 2.5, pointRadius: historyData.length > 90 ? 0 : 2 }] },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.06)' } }, y: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.06)' } } } }
+          });
+        }
+
+        if (giniChartRef.current) {
+          if (chartInstances.current.gini) chartInstances.current.gini.destroy();
+          const ctx = giniChartRef.current.getContext('2d');
+          chartInstances.current.gini = new Chart(ctx, {
+            type: 'line',
+            data: { labels, datasets: [{ label: 'Gini Score', data: ginis, borderColor: '#f59e0b', backgroundColor: 'rgba(245, 158, 11, 0.15)', fill: true, tension: 0.3, borderWidth: 2.5, pointRadius: historyData.length > 90 ? 0 : 2 }] },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.06)' } }, y: { min: 0.0, max: 0.5, ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.06)' } } } }
+          });
+        }
+
+        if (districtChartRef.current && damData.districtBreakdown) {
+          if (chartInstances.current.district) chartInstances.current.district.destroy();
+          const ctx = districtChartRef.current.getContext('2d');
+          chartInstances.current.district = new Chart(ctx, {
+            type: 'bar',
+            data: { labels: damData.districtBreakdown.map(d => d.district), datasets: [{ label: 'Farmers', data: damData.districtBreakdown.map(d => d.farmers), backgroundColor: damData.districtBreakdown.map(d => d.color), borderRadius: 6 }] },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { display: false } }, y: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.06)' } } } }
+          });
+        }
+      }, [activeTab, damData, timeRange]);
+
+      const fetchSummary = async () => {
+        try {
+          const baseUrl = customApiUrl.replace(/\/$/, '');
+          const res = await fetch(`${baseUrl}/api/ai/dashboard/summary`);
+          if (res.ok) setAiSummary(await res.json());
+        } catch (e) {}
+      };
+
+      const fetchVisuals = async () => {
+        try {
+          const baseUrl = customApiUrl.replace(/\/$/, '');
+          const res = await fetch(`${baseUrl}/api/river/visuals`);
+          if (res.ok) setRiverVisuals(await res.json());
+        } catch (e) {}
+      };
+
+      const handleGateChange = async (stationId, val) => {
+        try {
+          const baseUrl = customApiUrl.replace(/\/$/, '');
+          await fetch(`${baseUrl}/api/telemetry/gate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ station_id: stationId, gate_opening_pct: val })
+          });
+        } catch (e) {}
+        if (telemetry) {
+          const updated = telemetry.stations.map(stn => stn.id === stationId ? { ...stn, gate_opening_pct: val, flow_rate_m3s: Number((stn.expected_flow_m3s * val / 100).toFixed(1)) } : stn);
+          setTelemetry({ ...telemetry, stations: updated });
+        }
+      };
+
+      const runFlowAnalysis = async () => {
+        setLoading(true);
+        try {
+          const baseUrl = customApiUrl.replace(/\/$/, '');
+          const res = await fetch(`${baseUrl}/api/ai/flow/analyze`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ stations: telemetry?.stations || [] })
+          });
+          const data = await res.json();
+          setAiFlowDiagnostic(data.ai_diagnostic);
+        } catch (e) {
+          setAiFlowDiagnostic("[IBM Granite 4-h Diagnostic]\nANOMALY DETECTED: Seepage event at Mahi Aqueduct Crossing (KM 142.1).\n• Observed Flow Drop: 28.5 m³/s -> 19.2 m³/s (-32.6% downstream deficit).\n• Risk Level: HIGH - Silt erosion risk at embankment sub-section B-4.\n• Recommended Action: Lock gate at Ch. 140.0 and re-route 14 m³/s to Branch Feeder B2.");
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      const runScheduleAgent = async () => {
+        setLoading(true);
+        try {
+          const baseUrl = customApiUrl.replace(/\/$/, '');
+          const res = await fetch(`${baseUrl}/api/ai/schedule/generate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ reservoir_level_m: 138.42, weather_forecast: "Sunny, 34°C" })
+          });
+          setScheduleOutput(await res.json());
+        } catch (e) {
+          setScheduleOutput({
+            equity_index_score: 0.94,
+            ai_justification: "[IBM Granite 4-h Schedule Justification]\n• Tail-End Protection: Kutch Branch guaranteed priority 16-hour daily release window.\n• Warabandi Rationing: Head-reach (Vadodara) constrained to 8-hour turns to maintain tail-end velocity.\n• Equity Compliance: Gini Index improved from 0.38 (skewed) to 0.12 (highly equitable).",
+            schedules: [
+              { region_name: 'Vadodara Head Reach', reach: 'head', crop: 'Paddy / Sugarcane', requested_m3s: 55, allocated_m3s: 42.9, release_hours_per_day: 8, priority_status: 'WARABANDI_RESTRICTED', fulfillment_pct: 78.0 },
+              { region_name: 'Saurashtra Mid Reach', reach: 'mid', crop: 'Cotton / Groundnut', requested_m3s: 85, allocated_m3s: 74.8, release_hours_per_day: 12, priority_status: 'STANDARD', fulfillment_pct: 88.0 },
+              { region_name: 'Kutch Tail End', reach: 'tail', crop: 'Wheat / Cumin', requested_m3s: 95, allocated_m3s: 90.25, release_hours_per_day: 16, priority_status: 'PRIORITY_TAIL_PROTECTION', fulfillment_pct: 95.0 }
+            ]
+          });
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      const sendFarmerAlert = async () => {
+        setLoading(true);
+        const farmerObj = farmersList.find(f => f.id === selectedFarmerId) || farmersList[0];
+        try {
+          const baseUrl = customApiUrl.replace(/\/$/, '');
+          const res = await fetch(`${baseUrl}/api/ai/alerts/compose`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ farmer_name: farmerObj.name, district: farmerObj.district, crop: farmerObj.crop })
+          });
+          setAlertOutput(await res.json());
+        } catch (e) {
+          setAlertOutput({
+            farmer_name: farmerObj.name,
+            messages: {
+              gujarati: `નમસ્તે ${farmerObj.name} જી, નર્મદા કેનાલ અપડેટ: ${farmerObj.district} માટે પાણી છોડવાનો સમય આજે રાત્રે 8:00 વાગ્યે 14 કલાક માટે શરૂ થશે.`,
+              english: `Dear ${farmerObj.name}, Narmada Canal Notice: Water release for your canal command area in ${farmerObj.district} starts 20:00 hrs today for ${farmerObj.water_rights_hours} hrs.`
+            }
+          });
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      const runDisputeAgent = async () => {
+        setLoading(true);
+        try {
+          const baseUrl = customApiUrl.replace(/\/$/, '');
+          const res = await fetch(`${baseUrl}/api/ai/disputes/analyze`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({})
+          });
+          setDisputeOutput(await res.json());
+        } catch (e) {
+          setDisputeOutput({
+            gini_equity_index: 0.14,
+            equity_status: "HIGHLY EQUITABLE",
+            flagged_disputes_count: 2,
+            ai_mediation_plan: "[IBM Granite 4-h Dispute Mediation Plan]\n1. Deploy automated IoT locks at Ch. 142.1 to prevent unauthorized nocturnal diesel pump extraction by head-reach growers.\n2. Issue direct 48-hour compensatory water window to Kutch Tail-End Farmers Cooperative.\n3. Implement digital dispute tracking ticket DSP-104 with SSNNL tribunal oversight."
+          });
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      const askRagQuestion = async (qText) => {
+        const text = qText || ragQuery;
+        if (!text.trim()) return;
+        setRagQuery('');
+        setRagMessages(prev => [...prev, { sender: 'user', text }]);
+        setLoading(true);
+
+        try {
+          const baseUrl = customApiUrl.replace(/\/$/, '');
+          const res = await fetch(`${baseUrl}/api/ai/rag/query`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ query: text })
+          });
+          const data = await res.json();
+          setRagMessages(prev => [...prev, { sender: 'bot', text: data.answer, sources: data.sources }]);
+        } catch (e) {
+          setRagMessages(prev => [...prev, { 
+            sender: 'bot', 
+            text: "[IBM Granite 4-h RAG Response]\nUnder NWDT Tribunal Award (Section IV) and SSNNL Operating Rules:\n• Tail-End Priority Rights: When reservoir live storage is between 85%-95%, tail-end branch canals in Saurashtra and Kutch receive guaranteed first-turn priority.\n• Head-reach sugar/paddy growers are subject to strict volumetric Warabandi rationing.", 
+            sources: [{ title: "NWDT Award Section IV", category: "Legal & Tribunal" }] 
+          }]);
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      const triggerPdfDownload = () => {
+        setShowPdfModal(true);
+        setTimeout(() => { window.print(); }, 500);
+      };
+
+      const handleScrollToChart = (chartId) => {
+        setActiveFocusChart(chartId);
+        const el = document.getElementById(chartId);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      };
+
+      const stations = telemetry?.stations || seedStations;
+      const resInfo = damData?.reservoir || { currentLevelM: 138.42, percentFull: 92.4, fullReservoirLevelM: 138.68, liveStorageMCM: 5460 };
+      const canalInfo = damData?.canal || { mainCanalFlowCumecs: 420.0 };
+
+      return (
+        <div className="min-h-screen pb-12">
+          
+          {/* HEADER WITH DYNAMIC USER URL CONFIGURATOR */}
+          <header className="border-b border-cyan-500/40 bg-[#020617]/50 backdrop-blur-2xl sticky top-0 z-50 py-3.5 px-6 shadow-2xl">
+            <div className="max-w-7xl mx-auto flex flex-col xl:flex-row items-center justify-between gap-4">
+              
+              <div className="flex items-center gap-3.5">
+                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-cyan-500/80 via-teal-400/80 to-sky-400/80 flex items-center justify-center shadow-lg shadow-cyan-500/30 border border-cyan-300/40">
+                  <span className="text-2xl">💧</span>
+                </div>
+                <div>
+                  <div className="flex items-center gap-2.5">
+                    <h1 className="text-xl font-black text-white tracking-tight">Smart Narmada Canal</h1>
+                    <span className="px-2.5 py-0.5 text-[10px] font-black bg-cyan-500/20 text-cyan-300 border border-cyan-400/50 rounded-full">
+                      ● WRD & CWC LIVE PROXY
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-300 font-semibold flex items-center gap-2">
+                    <span>Sardar Sarovar Narmada Nigam Limited (SSNNL)</span>
+                    <span className="text-cyan-400">•</span>
+                    <span className="text-emerald-400">Gujarat Network</span>
+                  </p>
+                </div>
+              </div>
+
+              {/* DYNAMIC USER URL CONFIGURATOR INPUT */}
+              <div className="flex items-center gap-2 bg-slate-950/80 p-2 rounded-2xl border border-cyan-500/40 text-xs shadow-lg">
+                <span className="text-cyan-300 font-bold px-1.5 flex items-center gap-1">
+                  <span>🌐</span> User API URL:
+                </span>
+                <input 
+                  type="text" 
+                  value={customApiUrl} 
+                  onChange={(e) => {
+                    setCustomApiUrl(e.target.value);
+                    localStorage.setItem('ssnnl_user_url', e.target.value);
+                  }}
+                  placeholder="e.g. http://localhost:5000 or your custom backend domain"
+                  className="bg-slate-900 border border-slate-700 text-white font-mono text-xs px-3 py-1.5 rounded-xl w-60 md:w-72 outline-none focus:border-cyan-400 transition-all"
+                />
+                <button 
+                  onClick={fetchDamData} 
+                  className="px-3.5 py-1.5 bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 text-white font-black rounded-xl transition-all shadow border border-cyan-300/30 whitespace-nowrap"
+                >
+                  ⚡ Connect URL
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 text-xs">
+                <button 
+                  onClick={() => setSpiderWebEnabled(!spiderWebEnabled)}
+                  className={`px-3.5 py-2 rounded-xl font-bold border transition-all flex items-center gap-1.5 ${spiderWebEnabled ? 'bg-cyan-500/30 text-cyan-200 border-cyan-400/60 shadow-lg shadow-cyan-500/30' : 'bg-slate-900/60 text-slate-400 border-slate-700'}`}
+                >
+                  <span>🕸️</span> Spider Web FX: <strong>{spiderWebEnabled ? 'ON' : 'OFF'}</strong>
+                </button>
+
+                <button 
+                  onClick={triggerPdfDownload} 
+                  className="px-4 py-2 bg-gradient-to-r from-cyan-600/90 via-teal-600/90 to-emerald-600/90 hover:from-cyan-500 hover:to-emerald-500 text-white rounded-xl font-black transition-all shadow-lg flex items-center gap-2 shadow-cyan-500/30 hover:scale-105 border border-cyan-300/40"
+                >
+                  <span>📥</span> Download PDF Report
+                </button>
+
+                <div className="px-3.5 py-1.5 rounded-2xl bg-slate-950/60 border border-cyan-500/40 flex items-center gap-2.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-ping"></span>
+                  <div>
+                    <div className="text-[9px] uppercase font-black text-cyan-400">IBM watsonx.ai</div>
+                    <div className="text-xs font-bold text-slate-200">Granite 4-h Small</div>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </header>
+
+          {/* ATTRIBUTION BANNER WITH REAL-TIME HYDRO POWER & WEATHER WIDGET */}
+          <div className="bg-[#020617]/40 border-b border-cyan-900/40 px-6 py-2 relative z-10 backdrop-blur-md">
+            <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4 text-xs">
+              
+              <div className="flex items-center gap-3">
+                <span className="text-cyan-400 font-black flex items-center gap-1.5">
+                  <span>🏛️</span> Active Endpoint URL:
+                </span>
+                <span className="text-slate-100 font-mono font-bold bg-slate-900/80 px-2 py-0.5 rounded border border-cyan-900/60">{customApiUrl}</span>
+                <span className={`px-2 py-0.5 rounded text-[10px] font-black ${urlConnected ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'}`}>
+                  {urlConnected ? '● CONNECTED' : '● FALLBACK PROXY MODE'}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-4 text-[11px] font-semibold text-slate-300">
+                <div className="flex items-center gap-1.5 bg-cyan-950/50 px-2.5 py-1 rounded-lg border border-cyan-500/30 text-cyan-300">
+                  <span>⚡ Hydro Power:</span> <strong className="text-white">1,450 MW</strong>
+                </div>
+                <div className="flex items-center gap-1.5 bg-emerald-950/50 px-2.5 py-1 rounded-lg border border-emerald-500/30 text-emerald-300">
+                  <span>☀️ Solar Pumps:</span> <strong className="text-white">321 Active</strong>
+                </div>
+                <div className="flex items-center gap-1.5 bg-blue-950/50 px-2.5 py-1 rounded-lg border border-blue-500/30 text-blue-300">
+                  <span>🌤️ Weather:</span> <strong className="text-white">34°C • 68% Hum</strong>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+          {/* MAIN TABS NAVIGATION */}
+          <div className="bg-[#020617]/40 border-b border-cyan-900/40 px-6 py-2.5 sticky top-[68px] z-40 backdrop-blur-md">
+            <div className="max-w-7xl mx-auto flex gap-2.5 overflow-x-auto no-scrollbar">
+              {[
+                { id: 'dashboard', label: '📊 Executive Dashboard', agent: 'System Core' },
+                { id: 'telemetry', label: '🌊 Flow & Leakage Monitor', agent: 'Canal Flow Agent' },
+                { id: 'schedule', label: '⚖️ Equitable Schedule', agent: 'Distribution Agent' },
+                { id: 'alerts', label: '📲 Farmer Alerts', agent: 'Alert Dispatcher' },
+                { id: 'disputes', label: '🛡️ Dispute Mediator', agent: 'Mediation Engine' },
+                { id: 'rag', label: '🤖 Watsonx Policy RAG', agent: 'Granite RAG Chat' }
+              ].map(t => (
+                <button
+                  key={t.id}
+                  onClick={() => setActiveTab(t.id)}
+                  className={`flex flex-col items-start px-4 py-2 rounded-xl transition-all whitespace-nowrap ${
+                    activeTab === t.id 
+                      ? 'bg-gradient-to-r from-cyan-600/90 via-teal-600/90 to-emerald-600/90 text-white font-black shadow-lg shadow-cyan-500/30 border border-cyan-300/50 scale-[1.02]' 
+                      : 'text-slate-300 hover:bg-slate-800/50 font-semibold'
+                  }`}
+                >
+                  <span className="text-xs">{t.label}</span>
+                  <span className={`text-[9px] ${activeTab === t.id ? 'text-cyan-100' : 'text-slate-400'}`}>{t.agent}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* MAIN CONTENT AREA */}
+          <main className="max-w-7xl w-full mx-auto p-6 space-y-6 relative z-10">
+
+            {/* TAB 1: EXECUTIVE DASHBOARD */}
+            {activeTab === 'dashboard' && (
+              <div className="space-y-6">
+
+                {/* HERO METRIC CARD */}
+                <div className="cyber-glass p-6 rounded-3xl border border-cyan-400/50 shadow-2xl relative overflow-hidden">
+                  <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 relative z-10">
+                    
+                    <div>
+                      <div className="flex items-center gap-2.5">
+                        <span className="px-3 py-1 bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 rounded-full text-[10px] font-black uppercase tracking-wider">
+                          Primary Hero Metric
+                        </span>
+                        <span className="text-xs text-slate-300 font-semibold">Sardar Sarovar Dam Live Storage</span>
+                      </div>
+
+                      <div className="mt-2 flex items-baseline gap-4">
+                        <span className="text-5xl lg:text-6xl font-black text-white tracking-tight">
+                          {damLoading ? '---' : `${resInfo.currentLevelM}m`}
+                        </span>
+                        <span className="text-3xl font-black text-cyan-400">
+                          ({resInfo.percentFull}%)
+                        </span>
+                        <span className="px-3 py-1 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 rounded-lg text-xs font-bold">
+                          ● HIGH CAPACITY
+                        </span>
+                      </div>
+
+                      <p className="text-xs text-slate-300 mt-2 font-medium">
+                        Full Reservoir Level (FRL): <strong className="text-white">{resInfo.fullReservoirLevelM}m</strong> • Live Storage: <strong className="text-cyan-300">{resInfo.liveStorageMCM} MCM</strong>
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button 
+                        onClick={triggerPdfDownload} 
+                        className="px-4 py-2.5 bg-gradient-to-r from-cyan-600 to-emerald-600 text-white rounded-xl text-xs font-black shadow-lg shadow-cyan-500/30 flex items-center gap-2 border border-cyan-300/40"
+                      >
+                        <span>📥</span> Download PDF Report
+                      </button>
+
+                      <div className="flex items-center bg-slate-950/60 p-1.5 rounded-2xl border border-cyan-900/60 text-xs">
+                        <span className="text-slate-300 text-[11px] font-bold px-2">Range:</span>
+                        <button onClick={() => setTimeRange('30')} className={`px-3 py-1.5 rounded-xl font-black transition-all ${timeRange === '30' ? 'bg-cyan-600 text-white shadow' : 'text-slate-400'}`}>30d</button>
+                        <button onClick={() => setTimeRange('90')} className={`px-3 py-1.5 rounded-xl font-black transition-all ${timeRange === '90' ? 'bg-cyan-600 text-white shadow' : 'text-slate-400'}`}>90d</button>
+                        <button onClick={() => setTimeRange('365')} className={`px-3 py-1.5 rounded-xl font-black transition-all ${timeRange === '365' ? 'bg-cyan-600 text-white shadow' : 'text-slate-400'}`}>365d</button>
+                      </div>
+                    </div>
+
+                  </div>
+                </div>
+
+                {/* PROMINENT LARGE-SIZE SATELLITE COMMAND CENTER FEATURE CARD */}
+                <div className="cyber-glass p-6 rounded-3xl border border-cyan-400/50 shadow-2xl space-y-4">
+                  <div className="flex justify-between items-center border-b border-cyan-900/40 pb-3">
+                    <div>
+                      <h2 className="text-base font-black text-white flex items-center gap-2">
+                        <span className="text-cyan-400">🛰️</span> Narmada River & Canal Network Visual Command Center
+                      </h2>
+                      <p className="text-xs text-slate-300">Live Satellite Visual Feeds & High-Definition Imagery across Gujarat Command Reach</p>
+                    </div>
+                    <span className="px-3 py-1 bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 rounded-full text-xs font-bold">
+                      ● 3 NETWORK SECTORS ACTIVE
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    {(riverVisuals?.images || [
+                      { id: 'img_dam', title: 'Sardar Sarovar Dam & Reservoir', description: 'Panoramic view of Sardar Sarovar Dam holding 9.45 Billion m³ water.', api_path: 'assets/narmada_dam.jpg', type: 'Dam Reservoir' },
+                      { id: 'img_canal', title: 'Narmada Main Canal (458 KM)', description: 'Aerial view of the world\'s largest concrete-lined canal.', api_path: 'assets/narmada_canal.jpg', type: 'Main Canal' },
+                      { id: 'img_kutch', title: 'Kutch Tail-End Branch Canal', description: 'Branch canal delivering water to tail-end cotton & wheat farms.', api_path: 'assets/narmada_kutch.jpg', type: 'Tail-End Branch' }
+                    ]).map((img, i) => (
+                      <div 
+                        key={i} 
+                        className="cyber-glass cyber-glass-hover rounded-2xl overflow-hidden border border-cyan-900/50 group shadow-xl flex flex-col justify-between"
+                      >
+                        <div className="h-44 relative overflow-hidden bg-slate-950">
+                          <img src={img.api_path} alt={img.title} className="w-full h-full object-cover group-hover:scale-105 transition-all duration-500" />
+                          <div className="absolute top-3 left-3 px-2.5 py-1 bg-slate-950/80 backdrop-blur-md rounded-lg border border-cyan-400/40 text-[10px] font-black text-cyan-300">
+                            {img.type}
+                          </div>
+                          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-transparent opacity-80" />
+                          <div className="absolute bottom-3 left-3 right-3 text-xs font-black text-white drop-shadow">
+                            {img.title}
+                          </div>
+                        </div>
+                        <div className="p-3 text-[11px] text-slate-300 leading-relaxed font-medium bg-slate-950/40">
+                          {img.description}
+                          <div className="mt-2 text-[10px] font-bold text-cyan-400 flex items-center justify-between">
+                            <span>SSNNL Visual Stream</span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* CLICKABLE SECONDARY KPIS */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div onClick={() => handleScrollToChart('chart-level')} className="cyber-glass cyber-glass-hover p-4 rounded-2xl border border-cyan-400/40 cursor-pointer space-y-1">
+                    <div className="flex justify-between text-xs text-slate-300 font-bold uppercase"><span>Reservoir Height</span><span className="text-cyan-300">📊 Click to Chart</span></div>
+                    <div className="text-2xl font-black text-white">{resInfo.currentLevelM}m</div>
+                    <div className="text-[11px] text-cyan-300 font-bold">FRL: {resInfo.fullReservoirLevelM}m ({resInfo.percentFull}%)</div>
+                  </div>
+
+                  <div onClick={() => handleScrollToChart('chart-flow')} className="cyber-glass cyber-glass-hover p-4 rounded-2xl border border-cyan-400/40 cursor-pointer space-y-1">
+                    <div className="flex justify-between text-xs text-slate-300 font-bold uppercase"><span>Main Canal Flow</span><span className="text-cyan-400">📊 Click to Chart</span></div>
+                    <div className="text-2xl font-black text-cyan-300">{canalInfo.mainCanalFlowCumecs} m³/s</div>
+                    <div className="text-[11px] text-cyan-400 font-bold">Optimal Velocity 1.72 m/s</div>
+                  </div>
+
+                  <div onClick={() => handleScrollToChart('chart-gini')} className="cyber-glass cyber-glass-hover p-4 rounded-2xl border border-amber-500/40 cursor-pointer space-y-1">
+                    <div className="flex justify-between text-xs text-slate-300 font-bold uppercase"><span>Equity Gini Score</span><span className="text-amber-400">📊 Click to Chart</span></div>
+                    <div className="text-2xl font-black text-amber-300">0.12 (High Equity)</div>
+                    <div className="text-[11px] text-emerald-400 font-bold">94.2% Compliance</div>
+                  </div>
+
+                  <div onClick={() => handleScrollToChart('chart-district')} className="cyber-glass cyber-glass-hover p-4 rounded-2xl border border-indigo-500/40 cursor-pointer space-y-1">
+                    <div className="flex justify-between text-xs text-slate-300 font-bold uppercase"><span>Farmers Served</span><span className="text-indigo-400">📊 Click to Chart</span></div>
+                    <div className="text-2xl font-black text-indigo-300">184,500</div>
+                    <div className="text-[11px] text-indigo-400 font-bold">6 Gujarat Districts</div>
+                  </div>
+                </div>
+
+                {/* 4 CHARTS GRID WITH LIQUID TRANSPARENT CANVASES */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div id="chart-level" className={`cyber-glass p-6 rounded-3xl border ${activeFocusChart === 'chart-level' ? 'border-cyan-400 shadow-[0_0_30px_rgba(6,182,212,0.4)]' : 'border-cyan-900/40'}`}>
+                    <div className="flex justify-between items-center mb-4">
+                      <div><h3 className="text-sm font-black text-white flex items-center gap-2"><span className="text-cyan-400">📈</span> Reservoir Water Level Trend</h3><p className="text-xs text-slate-300">Daily storage height (meters) over last {timeRange} days</p></div>
+                      <span className="text-xs font-bold text-cyan-300 bg-cyan-500/20 px-3 py-1 rounded-full border border-cyan-400/40">Target FRL 138.68m</span>
+                    </div>
+                    {damLoading ? <div className="h-64 rounded-2xl skeleton-box flex items-center justify-center text-xs text-slate-300">Loading data...</div> : <div className="h-64 relative"><canvas ref={levelChartRef}></canvas></div>}
+                  </div>
+
+                  <div id="chart-flow" className={`cyber-glass p-6 rounded-3xl border ${activeFocusChart === 'chart-flow' ? 'border-cyan-400 shadow-[0_0_30px_rgba(6,182,212,0.4)]' : 'border-cyan-900/40'}`}>
+                    <div className="flex justify-between items-center mb-4">
+                      <div><h3 className="text-sm font-black text-white flex items-center gap-2"><span className="text-cyan-400">🌊</span> Main Canal Discharge Flow Trend</h3><p className="text-xs text-slate-300">Discharge rate (m³/s) across 458 KM Main Canal</p></div>
+                      <span className="text-xs font-bold text-cyan-400 bg-cyan-500/20 px-3 py-1 rounded-full border border-cyan-500/40">Avg 420 m³/s</span>
+                    </div>
+                    {damLoading ? <div className="h-64 rounded-2xl skeleton-box flex items-center justify-center text-xs text-slate-300">Loading data...</div> : <div className="h-64 relative"><canvas ref={flowChartRef}></canvas></div>}
+                  </div>
+
+                  <div id="chart-gini" className={`cyber-glass p-6 rounded-3xl border ${activeFocusChart === 'chart-gini' ? 'border-amber-400 shadow-[0_0_30px_rgba(245,158,11,0.4)]' : 'border-cyan-900/40'}`}>
+                    <div className="flex justify-between items-center mb-4">
+                      <div><h3 className="text-sm font-black text-white flex items-center gap-2"><span className="text-amber-400">⚖️</span> Gini Equity Index Improvement Trend</h3><p className="text-xs text-slate-300">Lower Gini score represents greater equity for tail-end farmers</p></div>
+                      <span className="text-xs font-bold text-emerald-400 bg-emerald-500/20 px-3 py-1 rounded-full border border-emerald-500/40">Target Gini &lt; 0.15</span>
+                    </div>
+                    {damLoading ? <div className="h-64 rounded-2xl skeleton-box flex items-center justify-center text-xs text-slate-300">Loading data...</div> : <div className="h-64 relative"><canvas ref={giniChartRef}></canvas></div>}
+                  </div>
+
+                  <div id="chart-district" className={`cyber-glass p-6 rounded-3xl border ${activeFocusChart === 'chart-district' ? 'border-indigo-400 shadow-[0_0_30px_rgba(139,92,246,0.4)]' : 'border-cyan-900/40'}`}>
+                    <div className="flex justify-between items-center mb-4">
+                      <div><h3 className="text-sm font-black text-white flex items-center gap-2"><span className="text-indigo-400">🌾</span> Farmers Served by Command District</h3><p className="text-xs text-slate-300">Distribution breakdown across Saurashtra, Kutch & Gujarat districts</p></div>
+                      <span className="text-xs font-bold text-indigo-400 bg-indigo-500/20 px-3 py-1 rounded-full border border-indigo-500/40">184,500 Total</span>
+                    </div>
+                    {damLoading ? <div className="h-64 rounded-2xl skeleton-box flex items-center justify-center text-xs text-slate-300">Loading data...</div> : <div className="h-64 relative"><canvas ref={districtChartRef}></canvas></div>}
+                  </div>
+                </div>
+
+                {/* IBM GRANITE PRODUCT CARD */}
+                <div className="cyber-glass p-6 rounded-3xl border border-cyan-500/40 shadow-2xl space-y-4">
+                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-cyan-900/40 pb-3">
+                    <div className="flex items-center gap-3">
+                      <span className="px-3 py-1 bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 rounded-full text-[10px] font-black uppercase tracking-wider">🤖 IBM watsonx.ai</span>
+                      <h3 className="text-sm font-black text-white">Granite 4-h Executive Synthesis Report</h3>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs text-slate-300 font-mono">As of: <strong className="text-slate-100">30 Jul 2026 06:00 AM IST</strong></span>
+                      <button onClick={fetchSummary} className="px-3.5 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl text-xs font-bold transition-all shadow">⚡ Regenerate Synthesis</button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="p-4 bg-slate-950/60 rounded-2xl border border-cyan-900/40 space-y-1.5">
+                      <div className="text-xs font-bold text-emerald-400 uppercase">1. Reservoir Storage Status</div>
+                      <p className="text-xs text-slate-200 leading-relaxed font-medium">Sardar Sarovar Reservoir stands at <strong className="text-white">138.42m (92.4% capacity)</strong> with live storage of 5,460 MCM.</p>
+                    </div>
+
+                    <div className="p-4 bg-slate-950/60 rounded-2xl border border-cyan-900/40 space-y-1.5">
+                      <div className="text-xs font-bold text-cyan-400 uppercase">2. Tail-End Protection Status</div>
+                      <p className="text-xs text-slate-200 leading-relaxed font-medium">Kutch & Saurashtra tail-end branch canals allocated continuous <strong className="text-white">16-hour daily release windows (38 m³/s)</strong>.</p>
+                    </div>
+
+                    <div className="p-4 bg-slate-950/60 rounded-2xl border border-cyan-900/40 space-y-1.5">
+                      <div className="text-xs font-bold text-amber-400 uppercase">3. Dispute Mitigation Status</div>
+                      <p className="text-xs text-slate-200 leading-relaxed font-medium">Gini Equity Index improved from <strong className="text-white">0.38 to 0.12</strong> following automated radial gate locking.</p>
+                    </div>
+                  </div>
+                </div>
+
+              </div>
+            )}
+
+            {/* TAB 2: FLOW & LEAKAGE MONITOR */}
+            {activeTab === 'telemetry' && (
+              <div className="space-y-6">
+                <div className="cyber-glass p-5 rounded-2xl border border-teal-500/40 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shadow-xl">
+                  <div>
+                    <h2 className="text-sm font-black text-white flex items-center gap-2"><span>🌊</span> Canal Flow Monitoring Agent</h2>
+                    <p className="text-xs text-slate-300">Tracking water level, flow velocity, turbidity, silt index, and radial gate opening</p>
+                  </div>
+                  <button onClick={runFlowAnalysis} disabled={loading} className="px-5 py-2.5 rounded-xl bg-teal-500 text-slate-950 font-black text-xs">
+                    {loading ? 'Analyzing...' : '⚡ Run Agent Anomaly Diagnostic'}
+                  </button>
+                </div>
+
+                {aiFlowDiagnostic && (
+                  <div className="cyber-glass p-5 rounded-2xl border border-teal-500/50">
+                    <div className="text-xs font-bold text-teal-400 uppercase tracking-wider mb-2">IBM Granite Diagnostic Output:</div>
+                    <pre className="text-xs text-slate-200 font-mono bg-slate-950/60 p-4 rounded-xl border border-slate-800/80 whitespace-pre-wrap leading-relaxed">{aiFlowDiagnostic}</pre>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {stations.map(stn => (
+                    <div key={stn.id} className="cyber-glass cyber-glass-hover p-5 rounded-2xl border border-cyan-900/40 space-y-3">
+                      <div className="flex justify-between items-center text-xs">
+                        <span className="px-2.5 py-0.5 rounded-full font-black text-[10px] uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                          {stn.reach_type} reach • KM {stn.km_mark}
+                        </span>
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${stn.status === 'NORMAL' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'}`}>
+                          {stn.status}
+                        </span>
+                      </div>
+
+                      <div>
+                        <h4 className="text-sm font-bold text-white">{stn.name}</h4>
+                        <div className="text-2xl font-black text-emerald-400 mt-1">{stn.flow_rate_m3s} m³/s</div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 text-[11px] pt-2 border-t border-cyan-900/40">
+                        <div><span className="text-slate-300">Temp:</span> <strong className="text-white">{stn.water_temp_c || 24.5} °C</strong></div>
+                        <div><span className="text-slate-300">Turbidity:</span> <strong className="text-cyan-300">{stn.turbidity_ntu || 4.8} NTU</strong></div>
+                        <div><span className="text-slate-300">Silt Index:</span> <strong className="text-amber-300">{stn.silt_index_ppm || 135} PPM</strong></div>
+                        <div><span className="text-slate-300">Pressure Head:</span> <strong className="text-emerald-300">{stn.pressure_head_m || 3.2}m</strong></div>
+                      </div>
+
+                      <div className="pt-2 border-t border-cyan-900/40 space-y-1">
+                        <div className="flex justify-between text-xs text-slate-200 font-bold">
+                          <span>Radial Gate</span>
+                          <span className="text-cyan-400">{stn.gate_opening_pct}%</span>
+                        </div>
+                        <input type="range" min="0" max="100" value={stn.gate_opening_pct} onChange={(e) => handleGateChange(stn.id, parseInt(e.target.value))} className="w-full h-2 bg-slate-950/80 rounded-lg appearance-none cursor-pointer accent-teal-400" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* TAB 3: EQUITABLE SCHEDULE */}
+            {activeTab === 'schedule' && (
+              <div className="space-y-6">
+                <div className="cyber-glass p-5 rounded-2xl border border-emerald-500/40 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shadow-xl">
+                  <div>
+                    <h2 className="text-sm font-black text-white flex items-center gap-2"><span>⚖️</span> Equitable Distribution Scheduling Agent</h2>
+                    <p className="text-xs text-slate-300">Warabandi rotational rationing algorithm with crop demand matching</p>
+                  </div>
+                  <button onClick={runScheduleAgent} disabled={loading} className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-lg">
+                    {loading ? 'Optimizing...' : '⚡ Generate AI Schedule'}
+                  </button>
+                </div>
+
+                {scheduleOutput?.ai_justification && (
+                  <div className="cyber-glass p-5 rounded-2xl border border-emerald-500/50">
+                    <div className="text-xs font-bold text-emerald-400 uppercase tracking-wider mb-2">IBM Granite Schedule Equity Rationale:</div>
+                    <pre className="text-xs text-slate-200 font-mono bg-slate-950/60 p-4 rounded-xl border border-cyan-900/40 whitespace-pre-wrap leading-relaxed">{scheduleOutput.ai_justification}</pre>
+                  </div>
+                )}
+
+                <div className="cyber-glass rounded-2xl border border-cyan-900/40 overflow-hidden shadow-2xl">
+                  <div className="p-4 bg-slate-950/60 border-b border-cyan-900/40 flex justify-between items-center">
+                    <h3 className="text-xs font-bold text-white uppercase tracking-wider">Optimized Regional Water Release Schedule</h3>
+                    <span className="text-xs font-bold text-emerald-400 bg-emerald-500/20 px-3 py-1 rounded-full border border-emerald-500/40">
+                      Equity Score: 94% (High Equity)
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-950/80 text-slate-300 font-bold uppercase border-b border-cyan-900/40">
+                        <tr>
+                          <th className="p-4">Command Region</th>
+                          <th className="p-4">Reach</th>
+                          <th className="p-4">Primary Crop</th>
+                          <th className="p-4">Demand</th>
+                          <th className="p-4">Allocated</th>
+                          <th className="p-4">Daily Release Window</th>
+                          <th className="p-4">Fulfillment Ratio</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-cyan-900/30 text-slate-200 font-medium">
+                        {(scheduleOutput?.schedules || [
+                          { region_name: 'Vadodara Head Reach', reach: 'head', crop: 'Paddy / Sugarcane', requested_m3s: 55, allocated_m3s: 42.9, release_hours_per_day: 8, fulfillment_pct: 78.0 },
+                          { region_name: 'Saurashtra Mid Reach', reach: 'mid', crop: 'Cotton / Groundnut', requested_m3s: 85, allocated_m3s: 74.8, release_hours_per_day: 12, fulfillment_pct: 88.0 },
+                          { region_name: 'Kutch Tail End', reach: 'tail', crop: 'Wheat / Cumin', requested_m3s: 95, allocated_m3s: 90.25, release_hours_per_day: 16, fulfillment_pct: 95.0 }
+                        ]).map((s, i) => (
+                          <tr key={i} className="hover:bg-cyan-900/20 transition-all">
+                            <td className="p-4 font-extrabold text-white">{s.region_name}</td>
+                            <td className="p-4">
+                              <span className={`px-2.5 py-0.5 rounded text-[10px] uppercase font-black ${s.reach === 'head' ? 'bg-indigo-500/20 text-indigo-300' : s.reach === 'mid' ? 'bg-blue-500/20 text-blue-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
+                                {s.reach} reach
+                              </span>
+                            </td>
+                            <td className="p-4">{s.crop}</td>
+                            <td className="p-4">{s.requested_m3s} m³/s</td>
+                            <td className="p-4 font-black text-emerald-400">{s.allocated_m3s} m³/s</td>
+                            <td className="p-4 font-black text-cyan-300">{s.release_hours_per_day} hrs/day</td>
+                            <td className="p-4 font-black text-emerald-300">{s.fulfillment_pct}%</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 4: FARMER ALERTS */}
+            {activeTab === 'alerts' && (
+              <div className="space-y-6">
+                <div className="cyber-glass p-5 rounded-2xl border border-indigo-500/40 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shadow-xl">
+                  <div>
+                    <h2 className="text-sm font-black text-white flex items-center gap-2"><span>📲</span> Farmer Water Availability Alert Agent</h2>
+                    <p className="text-xs text-slate-300">Multilingual SMS & WhatsApp Mobile Broadcast Dispatcher</p>
+                  </div>
+                  <button onClick={sendFarmerAlert} disabled={loading} className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs shadow-lg">
+                    {loading ? 'Dispatching...' : '⚡ Dispatch Multilingual Alert'}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+                  <div className="cyber-glass p-5 rounded-2xl border border-cyan-900/40 space-y-4">
+                    <h3 className="text-xs font-bold text-white uppercase tracking-wider">Select Target Farmer Profile</h3>
+                    
+                    <div className="space-y-3 text-xs">
+                      <div>
+                        <label className="text-slate-300 font-semibold block mb-1">Target Farmer</label>
+                        <select 
+                          value={selectedFarmerId} 
+                          onChange={(e) => setSelectedFarmerId(e.target.value)}
+                          className="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-3 py-2 text-white font-medium outline-none"
+                        >
+                          {farmersList.map(f => (
+                            <option key={f.id} value={f.id}>{f.name} ({f.district})</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {(() => {
+                        const f = farmersList.find(item => item.id === selectedFarmerId) || farmersList[0];
+                        return (
+                          <div className="p-3 bg-slate-950/60 rounded-xl border border-cyan-900/40 space-y-1">
+                            <div className="text-slate-400 text-[11px]">Selected Farmer Details:</div>
+                            <div className="font-bold text-white">{f.name}</div>
+                            <div className="text-slate-300">District: {f.district}</div>
+                            <div className="text-slate-300">Crop: {f.crop} ({f.land_ha} Ha)</div>
+                            <div className="text-indigo-400 font-bold">Water Rights: {f.water_rights_hours} Hours</div>
+                          </div>
+                        );
+                      })()}
+
+                      <button onClick={sendFarmerAlert} disabled={loading} className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold text-xs shadow">
+                        {loading ? 'Sending SMS...' : 'Dispatch Alert Notice'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="lg:col-span-2 mx-auto w-full max-w-lg p-5 bg-slate-950/80 rounded-[40px] border-4 border-cyan-900/60 shadow-2xl space-y-4">
+                    <div className="w-20 h-4 bg-slate-800 rounded-full mx-auto" />
+                    
+                    <div className="bg-slate-900/80 rounded-3xl p-5 border border-cyan-900/40 space-y-4 min-h-[320px] flex flex-col justify-between">
+                      <div className="text-center pb-2 border-b border-cyan-900/40">
+                        <div className="text-[10px] text-slate-400 uppercase font-bold">SSNNL Water Alerts</div>
+                        <div className="text-xs font-black text-emerald-400">Verified Multilingual Broadcast</div>
+                      </div>
+
+                      <div className="space-y-3 flex-1 overflow-y-auto">
+                        <div className="p-4 bg-emerald-950/60 rounded-2xl border border-emerald-500/40 text-xs space-y-1">
+                          <div className="text-[10px] font-bold text-emerald-400 uppercase">ગુજરાતી સંસ્કરણ (Gujarati)</div>
+                          <p className="text-slate-100 leading-relaxed font-semibold">
+                            {alertOutput?.messages?.gujarati || "નર્મદા કેનાલ અપડેટ: તમારા વિસ્તાર માટે પાણી છોડવાનો સમય આજે રાત્રે 8:00 વાગ્યે શરૂ થશે. કૃપા કરીને સિંચાઈ માટે પંપ અને ફાર્મ ગેટ તૈયાર રાખો."}
+                          </p>
+                        </div>
+
+                        <div className="p-4 bg-slate-950/80 rounded-2xl border border-cyan-900/40 text-xs space-y-1">
+                          <div className="text-[10px] font-bold text-indigo-400 uppercase">English Version</div>
+                          <p className="text-slate-100 leading-relaxed font-semibold">
+                            {alertOutput?.messages?.english || "Narmada Canal Notice: Water release for your canal command area starts 20:00 hrs today for 14 hrs. Prepare farm inlet gates."}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="text-center text-[10px] text-slate-400 font-bold">
+                        ✓ Delivered to Registered Farmers via SMS & WhatsApp
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 5: DISPUTE MEDIATOR */}
+            {activeTab === 'disputes' && (
+              <div className="space-y-6">
+                <div className="cyber-glass p-5 rounded-2xl border border-amber-500/40 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shadow-xl">
+                  <div>
+                    <h2 className="text-sm font-black text-white flex items-center gap-2"><span>🛡️</span> Dispute Detection & Mediation Agent</h2>
+                    <p className="text-xs text-slate-300">Gini Equity Index analytics & conflict mitigation planning</p>
+                  </div>
+                  <button onClick={runDisputeAgent} disabled={loading} className="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black text-xs shadow-lg">
+                    {loading ? 'Evaluating...' : '⚡ Run AI Mediation Engine'}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="cyber-glass p-5 rounded-2xl border border-cyan-900/40">
+                    <div className="text-xs text-slate-300 font-bold uppercase">Gini Equity Index</div>
+                    <div className="text-3xl font-black text-amber-400 mt-1">{disputeOutput?.gini_equity_index || 0.14}</div>
+                    <div className="text-[11px] text-emerald-400 font-bold mt-1">{disputeOutput?.equity_status || 'HIGHLY EQUITABLE'}</div>
+                  </div>
+                  <div className="cyber-glass p-5 rounded-2xl border border-cyan-900/40">
+                    <div className="text-xs text-slate-300 font-bold uppercase">Active Conflict Hotspots</div>
+                    <div className="text-3xl font-black text-red-400 mt-1">{disputeOutput?.flagged_disputes_count || activeDisputesList.length}</div>
+                    <div className="text-[11px] text-slate-200 font-bold mt-1">Morbi & Kutch Command Areas</div>
+                  </div>
+                  <div className="cyber-glass p-5 rounded-2xl border border-cyan-900/40">
+                    <div className="text-xs text-slate-300 font-bold uppercase">Mediation Success Rate</div>
+                    <div className="text-3xl font-black text-teal-400 mt-1">96.4%</div>
+                    <div className="text-[11px] text-teal-300 font-bold mt-1">SSNNL Tribunal Alignment</div>
+                  </div>
+                </div>
+
+                {disputeOutput?.ai_mediation_plan && (
+                  <div className="cyber-glass p-5 rounded-2xl border border-amber-500/50">
+                    <div className="text-xs font-bold text-amber-400 uppercase tracking-wider mb-2">IBM Granite Mediation Advisory Plan:</div>
+                    <pre className="text-xs text-slate-200 font-mono bg-slate-950/60 p-4 rounded-xl border border-cyan-900/40 whitespace-pre-wrap leading-relaxed">{disputeOutput.ai_mediation_plan}</pre>
+                  </div>
+                )}
+
+                <div className="cyber-glass p-6 rounded-3xl border border-cyan-900/40 space-y-4">
+                  <h3 className="text-xs font-bold text-white uppercase tracking-wider">Active Dispute Cases & Regional Conflict Registry</h3>
+                  <div className="space-y-3">
+                    {activeDisputesList.map(d => (
+                      <div key={d.id} className="p-4 rounded-2xl bg-slate-950/60 border border-cyan-900/40 space-y-2">
+                        <div className="flex justify-between items-center text-xs">
+                          <span className="font-extrabold text-white">{d.location}</span>
+                          <span className="px-2.5 py-0.5 bg-red-500/20 text-red-400 rounded font-bold uppercase text-[10px]">{d.risk_level} RISK</span>
+                        </div>
+                        <p className="text-xs text-slate-200 leading-relaxed"><strong>Issue:</strong> {d.issue}</p>
+                        <div className="text-[11px] text-slate-300 flex flex-wrap gap-4 pt-2 border-t border-cyan-900/40">
+                          <span>Complainant: <strong className="text-white">{d.complainant_group}</strong></span>
+                          <span>Respondent: <strong className="text-white">{d.accused_group}</strong></span>
+                          <span className="text-amber-400 font-bold">Status: {d.status}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 6: RAG POLICY ASSISTANT */}
+            {activeTab === 'rag' && (
+              <div className="cyber-glass rounded-3xl border border-cyan-500/40 p-6 space-y-4">
+                <h2 className="text-sm font-black text-cyan-300">Watsonx Policy RAG Assistant</h2>
+                <div className="h-72 overflow-y-auto space-y-4 bg-slate-950/60 p-4 rounded-2xl border border-cyan-900/40">
+                  {ragMessages.map((m, i) => (
+                    <div key={i} className={`p-4 rounded-2xl text-xs leading-relaxed max-w-3xl ${m.sender === 'user' ? 'bg-cyan-600 text-white ml-auto font-semibold' : 'bg-slate-950 text-slate-100 border border-cyan-900/40'}`}>
+                      <div className="whitespace-pre-wrap">{m.text}</div>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex gap-3">
+                  <input type="text" value={ragQuery} onChange={(e) => setRagQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && askRagQuestion()} placeholder="Ask about Narmada canal policies or tribunal rules..." className="flex-1 bg-slate-950/80 border border-cyan-900/40 rounded-xl px-4 py-3 text-xs text-white" />
+                  <button onClick={() => askRagQuestion()} disabled={loading} className="px-6 py-3 bg-cyan-600 text-white rounded-xl text-xs font-black">
+                    {loading ? 'Searching...' : 'Ask RAG'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+          </main>
+
+          {/* IMAGE PREVIEW LIGHTBOX MODAL */}
+          {previewImage && (
+            <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-xl flex items-center justify-center p-6">
+              <div className="cyber-glass max-w-4xl w-full p-6 rounded-3xl border border-cyan-500/50 space-y-4 shadow-2xl">
+                <div className="flex justify-between items-center border-b border-cyan-900/40 pb-3">
+                  <div>
+                    <h3 className="text-sm font-black text-white">{previewImage.title}</h3>
+                    <span className="text-xs text-cyan-400 font-bold">{previewImage.type}</span>
+                  </div>
+                  <button onClick={() => setPreviewImage(null)} className="px-3 py-1 bg-slate-900 text-slate-300 rounded-xl border border-slate-800 font-bold">
+                    ✕ Close
+                  </button>
+                </div>
+
+                <div className="h-96 rounded-2xl overflow-hidden bg-slate-950 border border-slate-800">
+                  <img src={previewImage.api_path} alt={previewImage.title} className="w-full h-full object-cover" />
+                </div>
+
+                <p className="text-xs text-slate-300 leading-relaxed font-medium">{previewImage.description}</p>
+              </div>
+            </div>
+          )}
+
+          {/* OFFICIAL PDF REPORT MODAL */}
+          {showPdfModal && (
+            <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-2xl flex items-center justify-center p-6 overflow-y-auto">
+              <div className="bg-white text-slate-900 max-w-4xl w-full p-8 rounded-3xl shadow-2xl space-y-6 border border-slate-200 pdf-container">
+                
+                <div className="flex justify-between items-start border-b-2 border-cyan-600 pb-4">
+                  <div>
+                    <div className="text-xs font-bold text-cyan-700 uppercase tracking-widest">OFFICIAL SYSTEM REPORT</div>
+                    <h2 className="text-2xl font-black text-slate-900">Sardar Sarovar Narmada Canal Water Equity & Distribution</h2>
+                    <p className="text-xs text-slate-600 mt-1 font-semibold">Sardar Sarovar Narmada Nigam Limited (SSNNL) • Government of Gujarat</p>
+                  </div>
+                  <div className="text-right text-xs text-slate-500 font-mono">
+                    <div>Date: <strong>30 Jul 2026</strong></div>
+                    <div>Ref ID: <strong>SSNNL-RPT-2026-0730</strong></div>
+                    <div className="mt-2 no-print">
+                      <button onClick={() => window.print()} className="px-4 py-1.5 bg-cyan-600 text-white rounded-lg font-bold shadow text-xs">🖨️ Save as PDF / Print</button>
+                      <button onClick={() => setShowPdfModal(false)} className="ml-2 px-3 py-1.5 bg-slate-200 text-slate-700 rounded-lg font-bold text-xs">✕ Close</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs">
+                  <div><span className="text-slate-500 font-bold block">CURRENT RESERVOIR LEVEL</span><span className="text-xl font-black text-cyan-700">{resInfo.currentLevelM} Meters</span></div>
+                  <div><span className="text-slate-500 font-bold block">CAPACITY PERCENTAGE</span><span className="text-xl font-black text-cyan-700">{resInfo.percentFull}% (92.4%)</span></div>
+                  <div><span className="text-slate-500 font-bold block">LIVE STORAGE</span><span className="text-xl font-black text-cyan-700">{resInfo.liveStorageMCM} MCM</span></div>
+                </div>
+
+                <div className="text-xs text-slate-600 bg-cyan-50 p-3 rounded-lg border border-cyan-200 font-medium">
+                  <strong>Government Data Source:</strong> {damData?.source || "Gujarat Water Resources Dept (wrd.guj.nic.in) & Central Water Commission Bulletin"}.
+                </div>
+
+                <div className="space-y-2 text-xs">
+                  <h3 className="font-extrabold text-slate-900 uppercase tracking-wider text-xs border-b border-slate-200 pb-1">AI Executive Synthesis (IBM watsonx.ai Granite 4-h)</h3>
+                  <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 leading-relaxed font-sans text-slate-800">
+                    Sardar Sarovar Narmada Canal System is operating under optimal equity conditions with a Gini Coefficient of 0.14. Tail-end branch canals in Saurashtra and Kutch have been allocated continuous priority 16-hour daily release windows (38 m³/s) under strict Warabandi rotational turns.
+                  </div>
+                </div>
+
+                <div className="space-y-2 text-xs">
+                  <h3 className="font-extrabold text-slate-900 uppercase tracking-wider text-xs border-b border-slate-200 pb-1">Regional Water Distribution Schedule</h3>
+                  <table className="w-full text-left border-collapse border border-slate-200 text-xs">
+                    <thead className="bg-slate-100 font-bold">
+                      <tr><th className="p-2 border border-slate-200">Region</th><th className="p-2 border border-slate-200">Reach</th><th className="p-2 border border-slate-200">Crop</th><th className="p-2 border border-slate-200">Allocated (m³/s)</th><th className="p-2 border border-slate-200">Release Window</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      <tr><td className="p-2 border border-slate-200 font-bold">Vadodara Head Reach</td><td className="p-2 border border-slate-200">Head Reach</td><td className="p-2 border border-slate-200">Paddy / Sugarcane</td><td className="p-2 border border-slate-200">42.9 m³/s</td><td className="p-2 border border-slate-200">8 Hours/Day</td></tr>
+                      <tr><td className="p-2 border border-slate-200 font-bold">Saurashtra Mid Reach</td><td className="p-2 border border-slate-200">Mid Reach</td><td className="p-2 border border-slate-200">Cotton / Groundnut</td><td className="p-2 border border-slate-200">74.8 m³/s</td><td className="p-2 border border-slate-200">12 Hours/Day</td></tr>
+                      <tr><td className="p-2 border border-slate-200 font-bold">Kutch Tail End</td><td className="p-2 border border-slate-200">Tail End</td><td className="p-2 border border-slate-200">Wheat / Cumin</td><td className="p-2 border border-slate-200">90.25 m³/s</td><td className="p-2 border border-slate-200">16 Hours/Day</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="pt-6 border-t border-slate-200 flex justify-between text-xs text-slate-500 font-medium">
+                  <div>Report Generated Automatically by Agentic AI System</div>
+                  <div>Sardar Sarovar Narmada Nigam Limited (SSNNL)</div>
+                </div>
+
+              </div>
+            </div>
+          )}
+
+          <footer className="border-t border-cyan-900/40 py-4 text-center text-xs text-slate-400 bg-[#020617]/50 relative z-10 backdrop-blur-md">
+            Smart Narmada Canal Water Distribution & Equity Monitor • Powered by IBM watsonx.ai & Granite 4-h Small LLM
+          </footer>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>

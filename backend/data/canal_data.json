@@ -1,0 +1,138 @@
+{
+  "reservoir": {
+    "name": "Sardar Sarovar Dam",
+    "full_reservoir_level_m": 138.68,
+    "current_level_m": 138.42,
+    "live_storage_maf": 4.75,
+    "max_capacity_maf": 5.80,
+    "inflow_m3s": 520,
+    "outflow_m3s": 420
+  },
+  "stations": [
+    {
+      "id": "STN-01",
+      "name": "Navagam Head Regulator",
+      "reach_type": "head",
+      "km_mark": 0.0,
+      "water_level_m": 4.85,
+      "max_level_m": 5.2,
+      "flow_rate_m3s": 420.0,
+      "expected_flow_m3s": 420.0,
+      "flow_velocity_ms": 1.72,
+      "gate_opening_pct": 85,
+      "status": "NORMAL",
+      "lat": 21.8315,
+      "lng": 73.7486
+    },
+    {
+      "id": "STN-02",
+      "name": "Vadodara Branch Control (Ch. 82.4)",
+      "reach_type": "head",
+      "km_mark": 82.4,
+      "water_level_m": 4.12,
+      "max_level_m": 4.8,
+      "flow_rate_m3s": 28.5,
+      "expected_flow_m3s": 29.0,
+      "flow_velocity_ms": 1.45,
+      "gate_opening_pct": 70,
+      "status": "NORMAL",
+      "lat": 22.3072,
+      "lng": 73.1812
+    },
+    {
+      "id": "STN-03",
+      "name": "Mahi River Aqueduct Crossing",
+      "reach_type": "mid",
+      "km_mark": 142.1,
+      "water_level_m": 3.95,
+      "max_level_m": 4.5,
+      "flow_rate_m3s": 19.2,
+      "expected_flow_m3s": 28.5,
+      "flow_velocity_ms": 1.15,
+      "gate_opening_pct": 65,
+      "status": "WARNING",
+      "lat": 22.5645,
+      "lng": 73.0820
+    },
+    {
+      "id": "STN-04",
+      "name": "Saurashtra Branch Offtake (Ch. 248.0)",
+      "reach_type": "mid",
+      "km_mark": 248.0,
+      "water_level_m": 3.65,
+      "max_level_m": 4.2,
+      "flow_rate_m3s": 88.0,
+      "expected_flow_m3s": 90.0,
+      "flow_velocity_ms": 1.38,
+      "gate_opening_pct": 78,
+      "status": "NORMAL",
+      "lat": 22.8020,
+      "lng": 71.8210
+    },
+    {
+      "id": "STN-05",
+      "name": "Morbi Sub-Branch Regulator",
+      "reach_type": "tail",
+      "km_mark": 365.2,
+      "water_level_m": 2.45,
+      "max_level_m": 3.8,
+      "flow_rate_m3s": 32.1,
+      "expected_flow_m3s": 42.0,
+      "flow_velocity_ms": 0.98,
+      "gate_opening_pct": 90,
+      "status": "DEFICIT",
+      "lat": 22.8114,
+      "lng": 70.8358
+    },
+    {
+      "id": "STN-06",
+      "name": "Kutch Branch Tail-End (Ch. 458.0)",
+      "reach_type": "tail",
+      "km_mark": 458.0,
+      "water_level_m": 1.95,
+      "max_level_m": 3.5,
+      "flow_rate_m3s": 21.4,
+      "expected_flow_m3s": 38.0,
+      "flow_velocity_ms": 0.82,
+      "gate_opening_pct": 100,
+      "status": "DEFICIT",
+      "lat": 23.2420,
+      "lng": 69.6669
+    }
+  ],
+  "farmers": [
+    {
+      "id": "F-101",
+      "name": "Ramesh Patel",
+      "phone": "+91 98790 12345",
+      "district": "Kutch / Anjar",
+      "village": "Ratnal",
+      "reach": "tail",
+      "land_ha": 4.5,
+      "crop": "Cotton & Wheat",
+      "water_rights_hours": 14
+    },
+    {
+      "id": "F-102",
+      "name": "Bhavesh Solanki",
+      "phone": "+91 98251 67890",
+      "district": "Morbi / Maliya",
+      "village": "Vavaniya",
+      "reach": "tail",
+      "land_ha": 6.2,
+      "crop": "Groundnut",
+      "water_rights_hours": 12
+    },
+    {
+      "id": "F-103",
+      "name": "Jignesh Desai",
+      "phone": "+91 94260 54321",
+      "district": "Vadodara / Dabhoi",
+      "village": "Vega",
+      "reach": "head",
+      "land_ha": 8.0,
+      "crop": "Sugarcane & Paddy",
+      "water_rights_hours": 8
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+[
+  {
+    "id": "nwdt_award_01",
+    "title": "Narmada Water Disputes Tribunal (NWDT) Allocation Equity Rule",
+    "category": "Legal & Tribunal",
+    "content": "The NWDT award mandates equitable distribution of the 28 Million Acre Feet (MAF) Narmada water. Gujarat is allocated 9.0 MAF. Under SSNNL operating rules, tail-end farmers in Saurashtra and Kutch branch canals have guaranteed first-priority flow rights during dry spells. Head-reach farmers must adhere to strict volumetric rationing when reservoir levels fall below 135 meters."
+  },
+  {
+    "id": "ssnnl_canal_ops_02",
+    "title": "SSNNL Main Canal & Branch Flow Standard Operating Procedure",
+    "category": "Canal Operations",
+    "content": "Narmada Main Canal (458 km) operates with automated radial gates. Safe flow velocity is between 1.2 m/s and 1.8 m/s. Any sudden drop exceeding 15% in flow rate between adjacent sensor stations (e.g. Vadodara to Saurashtra branch) triggers automatic anomaly isolation and sends immediate breach alerts to canal engineers."
+  },
+  {
+    "id": "crop_water_norm_03",
+    "title": "Gujarat Irrigation Crop Water Demand Norms",
+    "category": "Agronomy",
+    "content": "Cotton (Kharif/Rabi): Requires 650-800 mm water across 5 irrigations. Critical stage: Flowering and boll formation. Wheat (Rabi): Requires 450-500 mm water across 4 irrigations. Groundnut: Requires 500-600 mm. Paddy: High consumption requiring flooded conditions (1200 mm)."
+  },
+  {
+    "id": "equity_rationing_04",
+    "title": "Warabandi (Rotational Water Supply) Guidelines for Equity",
+    "category": "Distribution Policy",
+    "content": "Warabandi schedule assigns fixed time turns proportional to holding size. To prevent head-reach monopolization, tail-end sub-branches are served FIRST in each 14-day rotational cycle. Night irrigation flow boosters must be applied to Kutch Branch (KM 380-458) to offset friction and seepage losses."
+  },
+  {
+    "id": "dispute_resolution_05",
+    "title": "Irrigation Conflict & Unauthorized Pumping Mediation Policy",
+    "category": "Dispute Management",
+    "content": "In case of water theft or unauthorized diesel pump extraction on main canals, SSNNL Field Officers are authorized to temporarily throttle head-reach sluice gates, issue digital dispute tickets, and redirect unutilized allocations directly to affected tail-end farmer cooperatives."
+  }
+]
